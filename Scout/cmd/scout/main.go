@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"scout/internal/config"
+	"scout/internal/news"
 )
 
 func main() {
@@ -47,7 +50,7 @@ func main() {
 	}
 
 	// Load configuration.
-	cfg, err := LoadConfig(configPath)
+	cfg, err := config.LoadConfig(configPath)
 	if err != nil {
 		exitWithError(fmt.Errorf("loading config: %w", err))
 	}
@@ -60,7 +63,7 @@ func main() {
 			namesMap[strings.TrimSpace(name)] = true
 		}
 
-		filtered := make([]SiteConfig, 0)
+		filtered := make([]config.SiteConfig, 0)
 		for _, site := range sites {
 			if namesMap[site.Name] {
 				filtered = append(filtered, site)
@@ -98,20 +101,20 @@ func main() {
 }
 
 // fetchAllSites fetches articles from all configured sites concurrently.
-func fetchAllSites(ctx context.Context, sites []SiteConfig, query string, from, to time.Time) ([]Article, error) {
+func fetchAllSites(ctx context.Context, sites []config.SiteConfig, query string, from, to time.Time) ([]news.Article, error) {
 	var (
 		mu     sync.Mutex
 		wg     sync.WaitGroup
-		all    []Article
+		all    []news.Article
 		errors []string
 	)
 
 	for _, site := range sites {
 		wg.Add(1)
-		go func(s SiteConfig) {
+		go func(s config.SiteConfig) {
 			defer wg.Done()
 
-			fetcher := NewFetcher(s)
+			fetcher := news.NewFetcher(s)
 			articles, err := fetcher.Fetch(ctx, query, from, to)
 			if err != nil {
 				mu.Lock()
@@ -121,7 +124,7 @@ func fetchAllSites(ctx context.Context, sites []SiteConfig, query string, from, 
 			}
 
 			// Apply additional filtering.
-			filter := NewFilter(s, from, to)
+			filter := news.NewFilter(s, from, to)
 			articles = filter.Apply(articles, query)
 
 			mu.Lock()
@@ -167,7 +170,7 @@ func parseDate(dateStr string) (time.Time, error) {
 }
 
 // outputText prints articles in human-readable text format.
-func outputText(articles []Article) {
+func outputText(articles []news.Article) {
 	for i, article := range articles {
 		fmt.Printf("[%d] %s\n", i+1, article.Title)
 		if article.Description != "" {
@@ -188,7 +191,7 @@ func exitWithError(err error) {
 }
 
 // outputJSON prints articles in JSON format.
-func outputJSON(articles []Article) {
+func outputJSON(articles []news.Article) {
 	data, err := json.MarshalIndent(articles, "", "  ")
 	if err != nil {
 		exitWithError(fmt.Errorf("marshaling JSON: %w", err))

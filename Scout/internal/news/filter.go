@@ -1,19 +1,21 @@
-package main
+package news
 
 import (
 	"strings"
 	"time"
+
+	"scout/internal/config"
 )
 
 // Filter applies keyword and date-range filtering to a set of articles.
 type Filter struct {
-	site SiteConfig
+	site config.SiteConfig
 	from time.Time
 	to   time.Time
 }
 
 // NewFilter creates a new Filter for the given site configuration and date range.
-func NewFilter(site SiteConfig, from, to time.Time) *Filter {
+func NewFilter(site config.SiteConfig, from, to time.Time) *Filter {
 	return &Filter{
 		site: site,
 		from: from,
@@ -32,7 +34,7 @@ func (f *Filter) Apply(articles []Article, query string) []Article {
 		}
 
 		// Apply date range filter if enabled.
-		if f.site.Filters.DateRange && !inDateRange(article, f.from, f.to) {
+		if f.site.Filters.DateRange && !InDateRange(article, f.from, f.to) {
 			continue
 		}
 

@@ -1,4 +1,4 @@
-package main
+package news
 
 import (
 	"context"
@@ -11,25 +11,18 @@ import (
 
 	"github.com/mmcdole/gofeed/v2"
 	"github.com/tidwall/gjson"
-)
 
-// Article represents a normalized news article from any source.
-type Article struct {
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Link        string    `json:"link"`
-	Source      string    `json:"source"`
-	PublishedAt time.Time `json:"published_at"`
-}
+	"scout/internal/config"
+)
 
 // Fetcher retrieves articles from a single news source.
 type Fetcher struct {
-	site   SiteConfig
+	site   config.SiteConfig
 	client *http.Client
 }
 
 // NewFetcher creates a new Fetcher for the given site configuration.
-func NewFetcher(site SiteConfig) *Fetcher {
+func NewFetcher(site config.SiteConfig) *Fetcher {
 	return &Fetcher{
 		site: site,
 		client: &http.Client{
@@ -65,15 +58,6 @@ func (f *Fetcher) doRequest(ctx context.Context, query string) (io.ReadCloser, e
 	return resp.Body, nil
 }
 
-// inDateRange reports whether the article date falls within the given range.
-// Articles with no date are always kept.
-func inDateRange(article Article, from, to time.Time) bool {
-	if article.PublishedAt.IsZero() {
-		return true
-	}
-	return !article.PublishedAt.Before(from) && !article.PublishedAt.After(to)
-}
-
 // Fetch retrieves and returns articles from the configured source.
 func (f *Fetcher) Fetch(ctx context.Context, query string, from, to time.Time) ([]Article, error) {
 	switch f.site.Type {
@@ -103,7 +87,7 @@ func (f *Fetcher) fetchRSS(ctx context.Context, query string, from, to time.Time
 	articles := make([]Article, 0, len(feed.Items))
 	for _, item := range feed.Items {
 		article := f.mapRSSItem(item)
-		if article == nil || !inDateRange(*article, from, to) {
+		if article == nil || !InDateRange(*article, from, to) {
 			continue
 		}
 
@@ -139,7 +123,7 @@ func (f *Fetcher) fetchJSONAPI(ctx context.Context, query string, from, to time.
 	articles := make([]Article, 0, len(results.Array()))
 	for _, item := range results.Array() {
 		article := f.mapJSONItem(item)
-		if article == nil || !inDateRange(*article, from, to) {
+		if article == nil || !InDateRange(*article, from, to) {
 			continue
 		}
 
@@ -262,14 +246,6 @@ func (f *Fetcher) parseRSSDate(item gofeed.Item, field string) time.Time {
 	return time.Time{}
 }
 
-// getJSONField extracts a field from a gjson result using dot-notation path.
-func (f *Fetcher) getJSONField(item gjson.Result, path string) string {
-	if path == "" {
-		return ""
-	}
-	return item.Get(path).String()
-}
-
 // dateFormats maps configuration format names to Go time layout strings.
 var dateFormats = map[string]string{
 	"RFC1123":             time.RFC1123,
@@ -286,6 +262,14 @@ func resolveDateFormat(format string) string {
 		return layout
 	}
 	return format
+}
+
+// getJSONField extracts a field from a gjson result using dot-notation path.
+func (f *Fetcher) getJSONField(item gjson.Result, path string) string {
+	if path == "" {
+		return ""
+	}
+	return item.Get(path).String()
 }
 
 // parseDate attempts to parse a date string using configured formats.
