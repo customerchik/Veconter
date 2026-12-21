@@ -1,0 +1,201 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+func main() {
+	var (
+		topic      string
+		fromStr    string
+		toStr      string
+		configPath string
+		format     string
+		siteNames  string
+	)
+
+	flag.StringVar(&topic, "topic", "", "Search topic/keyword (required)")
+	flag.StringVar(&fromStr, "from", "", "Start date (YYYY-MM-DD), default: 7 days ago")
+	flag.StringVar(&toStr, "to", "", "End date (YYYY-MM-DD), default: now")
+	flag.StringVar(&configPath, "config", "sites.json", "Path to JSON config file")
+	flag.StringVar(&format, "format", "text", "Output format: text, json")
+	flag.StringVar(&siteNames, "sites", "", "Comma-separated list of site names to query (default: all)")
+	flag.Parse()
+
+	if topic == "" {
+		fmt.Fprintln(os.Stderr, "Error: --topic is required")
+		flag.Usage()
+		os.Exit(1)
+	}
+
+	// Parse date range with defaults.
+	now := time.Now()
+	from := now.AddDate(0, 0, -7) // default: 7 days ago
+	to := now                     // default: now
+
+	if fromStr != "" {
+		parsed, err := parseDate(fromStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error parsing --from date: %v\n", err)
+			os.Exit(1)
+		}
+		from = parsed
+	}
+
+	if toStr != "" {
+		parsed, err := parseDate(toStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error parsing --to date: %v\n", err)
+			os.Exit(1)
+		}
+		to = parsed
+	}
+
+	// Load configuration.
+	cfg, err := LoadConfig(configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Filter sites by name if specified.
+	sites := cfg.Sites
+	if siteNames != "" {
+		namesMap := make(map[string]bool)
+		for _, name := range strings.Split(siteNames, ",") {
+			namesMap[strings.TrimSpace(name)] = true
+		}
+
+		filtered := make([]SiteConfig, 0)
+		for _, site := range sites {
+			if namesMap[site.Name] {
+				filtered = append(filtered, site)
+			}
+		}
+		sites = filtered
+
+		if len(sites) == 0 {
+			fmt.Fprintln(os.Stderr, "Error: no matching sites found")
+			os.Exit(1)
+		}
+	}
+
+	// Fetch articles from all sites concurrently.
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	allArticles, err := fetchAllSites(ctx, sites, topic, from, to)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error fetching articles: %v\n", err)
+		os.Exit(1)
+	}
+
+	if len(allArticles) == 0 {
+		fmt.Println("No articles found.")
+		return
+	}
+
+	// Output results.
+	switch format {
+	case "json":
+		outputJSON(allArticles)
+	default:
+		outputText(allArticles)
+	}
+}
+
+// fetchAllSites fetches articles from all configured sites concurrently.
+func fetchAllSites(ctx context.Context, sites []SiteConfig, query string, from, to time.Time) ([]Article, error) {
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		all    []Article
+		errors []string
+	)
+
+	for _, site := range sites {
+		wg.Add(1)
+		go func(s SiteConfig) {
+			defer wg.Done()
+
+			fetcher := NewFetcher(s)
+			articles, err := fetcher.Fetch(ctx, query, from, to)
+			if err != nil {
+				mu.Lock()
+				errors = append(errors, fmt.Sprintf("[%s] %v", s.Name, err))
+				mu.Unlock()
+				return
+			}
+
+			// Apply additional filtering.
+			filter := NewFilter(s, from, to)
+			articles = filter.Apply(articles, query)
+
+			mu.Lock()
+			all = append(all, articles...)
+			mu.Unlock()
+		}(site)
+	}
+
+	wg.Wait()
+
+	if len(errors) > 0 {
+		fmt.Fprintf(os.Stderr, "Warnings:\n%s\n", strings.Join(errors, "\n"))
+	}
+
+	return all, nil
+}
+
+// parseDate parses a date string in YYYY-MM-DD format.
+// Returns zero time if input is empty.
+func parseDate(dateStr string) (time.Time, error) {
+	if dateStr == "" {
+		return time.Time{}, nil
+	}
+
+	t, err := time.Parse("2006-01-02", dateStr)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("expected format YYYY-MM-DD, got %s", dateStr)
+	}
+	return t, nil
+}
+
+// outputText prints articles in human-readable text format.
+func outputText(articles []Article) {
+	for i, article := range articles {
+		fmt.Printf("[%d] %s\n", i+1, article.Title)
+		if article.Description != "" {
+			fmt.Printf("    %s\n", truncate(article.Description, 200))
+		}
+		fmt.Printf("    Source: %s | Link: %s\n", article.Source, article.Link)
+		if !article.PublishedAt.IsZero() {
+			fmt.Printf("    Published: %s\n", article.PublishedAt.Format("2006-01-02 15:04:05"))
+		}
+		fmt.Println()
+	}
+}
+
+// outputJSON prints articles in JSON format.
+func outputJSON(articles []Article) {
+	data, err := json.MarshalIndent(articles, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println(string(data))
+}
+
+// truncate shortens a string to maxLen characters, adding "..." if truncated.
+func truncate(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen-3] + "..."
+}
