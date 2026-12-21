@@ -1,0 +1,83 @@
+{
+  "sites": [
+    {
+      "name": "Google News",
+      "type": "rss",
+      "url_template": "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+      },
+      "request": {
+        "method": "GET",
+        "timeout_seconds": 20
+      },
+      "mappings": {
+        "title": "title",
+        "description": "description",
+        "link": "link",
+        "published_at": "pubdate",
+        "source_name": "source"
+      },
+      "date": {
+        "field": "pubdate",
+        "formats": ["RFC1123Z", "RFC1123"]
+      },
+      "filters": {
+        "search_fields": ["title", "description"],
+        "date_range": true
+      }
+    },
+    {
+      "name": "Lenta.ru",
+      "type": "rss",
+      "url": "https://lenta.ru/rss/news",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+      },
+      "request": {
+        "method": "GET",
+        "timeout_seconds": 15
+      },
+      "mappings": {
+        "title": "title",
+        "description": "description",
+        "link": "link",
+        "published_at": "pubdate"
+      },
+      "date": {
+        "field": "pubdate",
+        "formats": ["RFC1123Z", "RFC1123"]
+      },
+      "filters": {
+        "search_fields": ["title", "description"],
+        "date_range": true
+      }
+    },
+    {
+      "name": "Habr",
+      "type": "rss",
+      "url_template": "https://habr.com/ru/rss/search/?q={query}&target_type=posts",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+      },
+      "request": {
+        "method": "GET",
+        "timeout_seconds": 15
+      },
+      "mappings": {
+        "title": "title",
+        "description": "description",
+        "link": "link",
+        "published_at": "pubdate"
+      },
+      "date": {
+        "field": "pubdate",
+        "formats": ["RFC1123Z", "RFC1123"]
+      },
+      "filters": {
+        "search_fields": ["title", "description"],
+        "date_range": true
+      }
+    }
+  ]
+}
