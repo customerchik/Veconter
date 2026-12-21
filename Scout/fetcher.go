@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -37,6 +38,42 @@ func NewFetcher(site SiteConfig) *Fetcher {
 	}
 }
 
+// doRequest performs an HTTP request for the site and returns the response body.
+func (f *Fetcher) doRequest(ctx context.Context, query string) (io.ReadCloser, error) {
+	reqURL := f.site.BuildRequestURL(query)
+
+	req, err := http.NewRequestWithContext(ctx, f.site.GetMethod(), reqURL, http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("[%s] failed to create request: %w", f.site.Name, err)
+	}
+
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NewsAggregator/1.0)")
+	for k, v := range f.site.Headers {
+		req.Header.Set(k, v)
+	}
+
+	resp, err := f.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("[%s] request failed: %w", f.site.Name, err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("[%s] unexpected status: %d", f.site.Name, resp.StatusCode)
+	}
+
+	return resp.Body, nil
+}
+
+// inDateRange reports whether the article date falls within the given range.
+// Articles with no date are always kept.
+func inDateRange(article Article, from, to time.Time) bool {
+	if article.PublishedAt.IsZero() {
+		return true
+	}
+	return !article.PublishedAt.Before(from) && !article.PublishedAt.After(to)
+}
+
 // Fetch retrieves and returns articles from the configured source.
 func (f *Fetcher) Fetch(ctx context.Context, query string, from, to time.Time) ([]Article, error) {
 	switch f.site.Type {
@@ -51,30 +88,14 @@ func (f *Fetcher) Fetch(ctx context.Context, query string, from, to time.Time) (
 
 // fetchRSS retrieves and parses an RSS feed.
 func (f *Fetcher) fetchRSS(ctx context.Context, query string, from, to time.Time) ([]Article, error) {
-	reqURL := f.site.BuildRequestURL(query)
-
-	req, err := http.NewRequestWithContext(ctx, f.site.GetMethod(), reqURL, http.NoBody)
+	body, err := f.doRequest(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("[%s] failed to create request: %w", f.site.Name, err)
+		return nil, err
 	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NewsAggregator/1.0)")
-	for k, v := range f.site.Headers {
-		req.Header.Set(k, v)
-	}
-
-	resp, err := f.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("[%s] request failed: %w", f.site.Name, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("[%s] unexpected status: %d", f.site.Name, resp.StatusCode)
-	}
+	defer body.Close()
 
 	parser := gofeed.NewParser()
-	feed, err := parser.Parse(resp.Body)
+	feed, err := parser.Parse(body)
 	if err != nil {
 		return nil, fmt.Errorf("[%s] failed to parse RSS feed: %w", f.site.Name, err)
 	}
@@ -82,14 +103,8 @@ func (f *Fetcher) fetchRSS(ctx context.Context, query string, from, to time.Time
 	articles := make([]Article, 0, len(feed.Items))
 	for _, item := range feed.Items {
 		article := f.mapRSSItem(item)
-		if article == nil {
+		if article == nil || !inDateRange(*article, from, to) {
 			continue
-		}
-
-		if f.site.Filters.DateRange && !article.PublishedAt.IsZero() {
-			if article.PublishedAt.Before(from) || article.PublishedAt.After(to) {
-				continue
-			}
 		}
 
 		articles = append(articles, *article)
@@ -100,30 +115,14 @@ func (f *Fetcher) fetchRSS(ctx context.Context, query string, from, to time.Time
 
 // fetchJSONAPI retrieves and parses a JSON API response.
 func (f *Fetcher) fetchJSONAPI(ctx context.Context, query string, from, to time.Time) ([]Article, error) {
-	reqURL := f.site.BuildRequestURL(query)
-
-	req, err := http.NewRequestWithContext(ctx, f.site.GetMethod(), reqURL, http.NoBody)
+	body, err := f.doRequest(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("[%s] failed to create request: %w", f.site.Name, err)
+		return nil, err
 	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NewsAggregator/1.0)")
-	for k, v := range f.site.Headers {
-		req.Header.Set(k, v)
-	}
-
-	resp, err := f.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("[%s] request failed: %w", f.site.Name, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("[%s] unexpected status: %d", f.site.Name, resp.StatusCode)
-	}
+	defer body.Close()
 
 	var data any
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(body).Decode(&data); err != nil {
 		return nil, fmt.Errorf("[%s] failed to decode JSON: %w", f.site.Name, err)
 	}
 
@@ -140,14 +139,8 @@ func (f *Fetcher) fetchJSONAPI(ctx context.Context, query string, from, to time.
 	articles := make([]Article, 0, len(results.Array()))
 	for _, item := range results.Array() {
 		article := f.mapJSONItem(item)
-		if article == nil {
+		if article == nil || !inDateRange(*article, from, to) {
 			continue
-		}
-
-		if f.site.Filters.DateRange && !article.PublishedAt.IsZero() {
-			if article.PublishedAt.Before(from) || article.PublishedAt.After(to) {
-				continue
-			}
 		}
 
 		articles = append(articles, *article)
@@ -208,8 +201,7 @@ func (f *Fetcher) getRSSField(item gofeed.Item, field string) string {
 		return item.Content
 	case "link":
 		return item.Link
-	case "pubdate", "publishedat":
-		// Dates are handled by parseRSSDate, return raw string for reference.
+	case "pubdate", "publishedat", "updated":
 		if !item.Published.IsZero() {
 			return item.Published.Format(time.RFC3339)
 		}
@@ -237,12 +229,7 @@ func (f *Fetcher) getRSSField(item gofeed.Item, field string) string {
 		}
 		return ""
 	default:
-		// Try to extract from extensions using the field name as element name.
-		val := item.Extensions.Value("", field)
-		if val != "" {
-			return val
-		}
-		return ""
+		return item.Extensions.Value("", field)
 	}
 }
 
@@ -265,7 +252,6 @@ func (f *Fetcher) parseRSSDate(item gofeed.Item, field string) time.Time {
 			return item.Published
 		}
 	default:
-		// Try published first, then updated.
 		if !item.Published.IsZero() {
 			return item.Published
 		}
@@ -284,6 +270,24 @@ func (f *Fetcher) getJSONField(item gjson.Result, path string) string {
 	return item.Get(path).String()
 }
 
+// dateFormats maps configuration format names to Go time layout strings.
+var dateFormats = map[string]string{
+	"RFC1123":             time.RFC1123,
+	"RFC1123Z":            time.RFC1123Z,
+	"RFC3339":             time.RFC3339,
+	"RFC3339Nano":         time.RFC3339Nano,
+	"2006-01-02":          "2006-01-02",
+	"2006-01-02T15:04:05": "2006-01-02T15:04:05",
+}
+
+// resolveDateFormat maps a configured format name to a Go time layout.
+func resolveDateFormat(format string) string {
+	if layout, ok := dateFormats[format]; ok {
+		return layout
+	}
+	return format
+}
+
 // parseDate attempts to parse a date string using configured formats.
 func (f *Fetcher) parseDate(dateStr string) time.Time {
 	if dateStr == "" {
@@ -291,35 +295,8 @@ func (f *Fetcher) parseDate(dateStr string) time.Time {
 	}
 
 	for _, format := range f.site.Date.Formats {
-		switch format {
-		case "RFC1123":
-			if t, err := time.Parse(time.RFC1123, dateStr); err == nil {
-				return t
-			}
-		case "RFC1123Z":
-			if t, err := time.Parse(time.RFC1123Z, dateStr); err == nil {
-				return t
-			}
-		case "RFC3339":
-			if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-				return t
-			}
-		case "RFC3339Nano":
-			if t, err := time.Parse(time.RFC3339Nano, dateStr); err == nil {
-				return t
-			}
-		case "2006-01-02":
-			if t, err := time.Parse("2006-01-02", dateStr); err == nil {
-				return t
-			}
-		case "2006-01-02T15:04:05":
-			if t, err := time.Parse("2006-01-02T15:04:05", dateStr); err == nil {
-				return t
-			}
-		default:
-			if t, err := time.Parse(format, dateStr); err == nil {
-				return t
-			}
+		if t, err := time.Parse(resolveDateFormat(format), dateStr); err == nil {
+			return t
 		}
 	}
 

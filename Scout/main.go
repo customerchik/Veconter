@@ -37,32 +37,19 @@ func main() {
 
 	// Parse date range with defaults.
 	now := time.Now()
-	from := now.AddDate(0, 0, -7) // default: 7 days ago
-	to := now                     // default: now
-
-	if fromStr != "" {
-		parsed, err := parseDate(fromStr)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error parsing --from date: %v\n", err)
-			os.Exit(1)
-		}
-		from = parsed
+	from, err := parseDateFlag(fromStr, now.AddDate(0, 0, -7), "--from")
+	if err != nil {
+		exitWithError(err)
 	}
-
-	if toStr != "" {
-		parsed, err := parseDate(toStr)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error parsing --to date: %v\n", err)
-			os.Exit(1)
-		}
-		to = parsed
+	to, err := parseDateFlag(toStr, now, "--to")
+	if err != nil {
+		exitWithError(err)
 	}
 
 	// Load configuration.
 	cfg, err := LoadConfig(configPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
-		os.Exit(1)
+		exitWithError(fmt.Errorf("loading config: %w", err))
 	}
 
 	// Filter sites by name if specified.
@@ -93,8 +80,7 @@ func main() {
 
 	allArticles, err := fetchAllSites(ctx, sites, topic, from, to)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error fetching articles: %v\n", err)
-		os.Exit(1)
+		exitWithError(fmt.Errorf("fetching articles: %w", err))
 	}
 
 	if len(allArticles) == 0 {
@@ -153,6 +139,19 @@ func fetchAllSites(ctx context.Context, sites []SiteConfig, query string, from, 
 	return all, nil
 }
 
+// parseDateFlag parses a date flag value, falling back to the default when empty.
+func parseDateFlag(value string, defaultValue time.Time, flagName string) (time.Time, error) {
+	if value == "" {
+		return defaultValue, nil
+	}
+
+	t, err := parseDate(value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parsing %s date: %w", flagName, err)
+	}
+	return t, nil
+}
+
 // parseDate parses a date string in YYYY-MM-DD format.
 // Returns zero time if input is empty.
 func parseDate(dateStr string) (time.Time, error) {
@@ -182,12 +181,17 @@ func outputText(articles []Article) {
 	}
 }
 
+// exitWithError prints an error to stderr and exits with status 1.
+func exitWithError(err error) {
+	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	os.Exit(1)
+}
+
 // outputJSON prints articles in JSON format.
 func outputJSON(articles []Article) {
 	data, err := json.MarshalIndent(articles, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
-		os.Exit(1)
+		exitWithError(fmt.Errorf("marshaling JSON: %w", err))
 	}
 	fmt.Println(string(data))
 }

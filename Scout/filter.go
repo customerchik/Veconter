@@ -32,10 +32,8 @@ func (f *Filter) Apply(articles []Article, query string) []Article {
 		}
 
 		// Apply date range filter if enabled.
-		if f.site.Filters.DateRange && !article.PublishedAt.IsZero() {
-			if article.PublishedAt.Before(f.from) || article.PublishedAt.After(f.to) {
-				continue
-			}
+		if f.site.Filters.DateRange && !inDateRange(article, f.from, f.to) {
+			continue
 		}
 
 		filtered = append(filtered, article)
