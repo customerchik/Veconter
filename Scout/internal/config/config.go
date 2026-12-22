@@ -39,7 +39,6 @@ type RequestConfig struct {
 // FieldMappings maps canonical output fields to source-specific field names.
 type FieldMappings struct {
 	Title       string `json:"title"`
-	Description string `json:"description"`
 	Link        string `json:"link"`
 	PublishedAt string `json:"published_at"`
 	SourceName  string `json:"source_name,omitempty"`

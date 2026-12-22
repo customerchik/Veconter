@@ -17,7 +17,6 @@ func testSiteWithURL(url string) config.SiteConfig {
 		URL:  url,
 		Mappings: config.FieldMappings{
 			Title:       "title",
-			Description: "description",
 			Link:        "link",
 			PublishedAt: "pubdate",
 		},
@@ -26,7 +25,7 @@ func testSiteWithURL(url string) config.SiteConfig {
 			Formats: []string{"RFC1123Z"},
 		},
 		Filters: config.FilterConfig{
-			SearchFields: []string{"title", "description"},
+			SearchFields: []string{"title", "excerpt"},
 			DateRange:    false,
 		},
 	}

@@ -7,7 +7,8 @@ import (
 // Article represents a normalized news article from any source.
 type Article struct {
 	Title       string    `json:"title"`
-	Description string    `json:"description"`
+	Excerpt     string    `json:"excerpt"`
+	Image       string    `json:"image"`
 	Link        string    `json:"link"`
 	Source      string    `json:"source"`
 	PublishedAt time.Time `json:"published_at"`

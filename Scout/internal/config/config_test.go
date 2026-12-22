@@ -34,7 +34,6 @@ func TestLoadConfigValid(t *testing.T) {
 				},
 				"mappings": {
 					"title": "title",
-					"description": "description",
 					"link": "link",
 					"published_at": "pubdate",
 					"source_name": "source"
@@ -44,7 +43,7 @@ func TestLoadConfigValid(t *testing.T) {
 					"formats": ["RFC1123Z", "RFC1123"]
 				},
 				"filters": {
-					"search_fields": ["title", "description"],
+					"search_fields": ["title", "excerpt"],
 					"date_range": true
 				}
 			}

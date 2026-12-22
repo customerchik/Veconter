@@ -13,6 +13,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"scout/internal/config"
+	"scout/internal/preview"
 )
 
 // Fetcher retrieves articles from a single news source.
@@ -145,8 +146,8 @@ func (f *Fetcher) mapRSSItem(item gofeed.Item) *Article {
 		return nil
 	}
 
-	article.Description = f.getRSSField(item, f.site.Mappings.Description)
 	article.PublishedAt = f.parseRSSDate(item, f.site.Mappings.PublishedAt)
+	f.fillPreview(article)
 
 	return article
 }
@@ -154,10 +155,9 @@ func (f *Fetcher) mapRSSItem(item gofeed.Item) *Article {
 // mapJSONItem maps a gjson result item to our Article structure.
 func (f *Fetcher) mapJSONItem(item gjson.Result) *Article {
 	article := &Article{
-		Title:       f.getJSONField(item, f.site.Mappings.Title),
-		Description: f.getJSONField(item, f.site.Mappings.Description),
-		Link:        f.getJSONField(item, f.site.Mappings.Link),
-		Source:      f.site.Name,
+		Title:  f.getJSONField(item, f.site.Mappings.Title),
+		Link:   f.getJSONField(item, f.site.Mappings.Link),
+		Source: f.site.Name,
 	}
 
 	if article.Title == "" || article.Link == "" {
@@ -166,8 +166,20 @@ func (f *Fetcher) mapJSONItem(item gjson.Result) *Article {
 
 	dateStr := f.getJSONField(item, f.site.Mappings.PublishedAt)
 	article.PublishedAt = f.parseDate(dateStr)
+	f.fillPreview(article)
 
 	return article
+}
+
+// fillPreview extracts the article excerpt and main image from the article page.
+// Errors are ignored: on failure the excerpt and image stay empty.
+func (f *Fetcher) fillPreview(article *Article) {
+	p, err := preview.Extract(article.Link)
+	if err != nil || p == nil {
+		return
+	}
+	article.Excerpt = p.Excerpt
+	article.Image = p.Image
 }
 
 // getRSSField extracts a field from a gofeed item using a simple field name.
