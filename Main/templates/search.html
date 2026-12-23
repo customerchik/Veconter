@@ -1,0 +1,55 @@
+{{define "content"}}
+<section class="search-results-header">
+	<p class="eyebrow">Поиск</p>
+	<h1>{{if .Query}}Результаты по запросу: {{.Query}}{{else}}Все новости{{end}}</h1>
+	{{if .EmptySearch}}
+		<p class="empty-message">По этому запросу пока нет заглушек. Попробуйте другое слово, например: космос, экономика или Habr.</p>
+	{{end}}
+</section>
+
+<section class="news-section" aria-label="Результаты поиска">
+	<div class="news-grid" data-news-grid>
+		{{range .Articles}}
+			{{template "article-card" .}}
+		{{end}}
+	</div>
+
+	<div class="load-zone" data-load-zone aria-hidden="true"></div>
+
+	<div class="loader" data-loader hidden>
+		<span></span>
+		Загружаем новые новости...
+	</div>
+
+	<p class="end-message" data-end-message hidden>Других результатов пока нет.</p>
+</section>
+
+<script id="news-config" type="application/json">
+{
+	"apiUrl": "/api/articles",
+	"limit": 9,
+	"page": {{if .HasMore}}{{.NextPage}}{{else}}0{{end}},
+	"hasMore": {{.HasMore}},
+	"query": "{{.Query}}"
+}
+</script>
+{{end}}
+
+{{define "article-card"}}
+<article class="article-card">
+	<a class="card-link" href="{{.Link}}" target="_blank" rel="noopener noreferrer">
+		<div class="card-image">
+			<img src="{{.Image}}" alt="{{.Title}}" loading="lazy">
+		</div>
+		<div class="card-body">
+			<div class="card-meta">
+				<span class="source">{{.Source}}</span>
+				<time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published}}</time>
+			</div>
+			<h3>{{.Title}}</h3>
+			<p>{{.Excerpt}}</p>
+			<span class="read-button">Читать</span>
+		</div>
+	</a>
+</article>
+{{end}}
