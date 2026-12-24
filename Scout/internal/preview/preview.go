@@ -12,8 +12,8 @@ import (
 )
 
 type ArticlePreview struct {
-	Excerpt string
-	Image   string
+	Description string
+	Image       string
 }
 
 func Extract(rawURL string) (*ArticlePreview, error) {
@@ -46,15 +46,15 @@ func Extract(rawURL string) (*ArticlePreview, error) {
 		return nil, err
 	}
 
-	var imageURL, excerpt string
+	var imageURL, description string
 	if article.Root != nil {
 		cleanHTML := readability.ToHTML(article.Root)
-		imageURL, excerpt = extractDetails(cleanHTML, baseURL)
+		imageURL, description = extractDetails(cleanHTML, baseURL)
 	}
 
 	return &ArticlePreview{
-		Excerpt: excerpt,
-		Image:   imageURL,
+		Description: description,
+		Image:       imageURL,
 	}, nil
 }
 

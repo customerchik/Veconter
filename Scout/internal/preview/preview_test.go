@@ -13,6 +13,6 @@ func TestExtract(t *testing.T) {
 		log.Fatal(err)
 	}
 
-	require.NotEqual(t, "", preview.Excerpt)
+	require.NotEqual(t, "", preview.Description)
 	require.NotEqual(t, "", preview.Image)
 }

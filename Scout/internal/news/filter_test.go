@@ -22,7 +22,7 @@ func testSite() config.SiteConfig {
 			Formats: []string{"RFC1123Z"},
 		},
 		Filters: config.FilterConfig{
-			SearchFields: []string{"title", "excerpt"},
+			SearchFields: []string{"title", "description"},
 			DateRange:    true,
 		},
 	}
@@ -34,8 +34,8 @@ func TestFilterApply_KeywordMatch(t *testing.T) {
 	f := NewFilter(site, time.Time{}, time.Time{})
 
 	articles := []Article{
-		{Title: "Голанг Release", Excerpt: "New release of Go", Link: "https://lenta.ru/news/1", Source: "Test Site"},
-		{Title: "Python News", Excerpt: "Python 3.12 released", Link: "https://lenta.ru/news/2", Source: "Test Site"},
+		{Title: "Голанг Release", Description: "New release of Go", Link: "https://lenta.ru/news/1", Source: "Test Site"},
+		{Title: "Python News", Description: "Python 3.12 released", Link: "https://lenta.ru/news/2", Source: "Test Site"},
 	}
 
 	filtered := f.Apply(articles, "Голанг")
@@ -53,7 +53,7 @@ func TestFilterApply_KeywordNoMatch(t *testing.T) {
 	f := NewFilter(site, time.Time{}, time.Time{})
 
 	articles := []Article{
-		{Title: "Голанг Release", Excerpt: "New release of Go", Link: "https://lenta.ru/news/1", Source: "Test Site"},
+		{Title: "Голанг Release", Description: "New release of Go", Link: "https://lenta.ru/news/1", Source: "Test Site"},
 	}
 
 	filtered := f.Apply(articles, "Java")
@@ -162,14 +162,14 @@ func TestMatchesKeywords_SearchFields(t *testing.T) {
 
 func TestMatchesKeywords_DefaultFields(t *testing.T) {
 	site := testSite()
-	site.Filters.SearchFields = nil // no fields configured -> default to title+excerpt
+	site.Filters.SearchFields = nil // no fields configured -> default to title+description
 	site.Filters.DateRange = false
 	f := NewFilter(site, time.Time{}, time.Time{})
 
 	articles := []Article{
 		{Title: "Hello World", Link: "https://lenta.ru/news/1", Source: "Test Site"},
-		{Title: "Other Title", Excerpt: "Hello again", Link: "https://lenta.ru/news/2", Source: "Test Site"},
-		{Title: "No Match", Excerpt: "Nothing here", Link: "https://lenta.ru/news/3", Source: "Test Site"},
+		{Title: "Other Title", Description: "Hello again", Link: "https://lenta.ru/news/2", Source: "Test Site"},
+		{Title: "No Match", Description: "Nothing here", Link: "https://lenta.ru/news/3", Source: "Test Site"},
 	}
 
 	filtered := f.Apply(articles, "hello")

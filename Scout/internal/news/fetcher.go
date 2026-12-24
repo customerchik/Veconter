@@ -171,14 +171,14 @@ func (f *Fetcher) mapJSONItem(item gjson.Result) *Article {
 	return article
 }
 
-// fillPreview extracts the article excerpt and main image from the article page.
-// Errors are ignored: on failure the excerpt and image stay empty.
+// fillPreview extracts the article description and main image from the article page.
+// Errors are ignored: on failure the description and image stay empty.
 func (f *Fetcher) fillPreview(article *Article) {
 	p, err := preview.Extract(article.Link)
 	if err != nil || p == nil {
 		return
 	}
-	article.Excerpt = p.Excerpt
+	article.Description = p.Description
 	article.Image = p.Image
 }
 

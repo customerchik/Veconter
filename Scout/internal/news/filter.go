@@ -52,7 +52,7 @@ func (f *Filter) matchesKeywords(article Article, query string) bool {
 
 	// If no search fields configured, search all text fields.
 	if len(fields) == 0 {
-		fields = []string{"title", "excerpt"}
+		fields = []string{"title", "description"}
 	}
 
 	for _, field := range fields {
@@ -60,8 +60,8 @@ func (f *Filter) matchesKeywords(article Article, query string) bool {
 		switch strings.ToLower(field) {
 		case "title":
 			value = article.Title
-		case "excerpt":
-			value = article.Excerpt
+		case "description":
+			value = article.Description
 		case "source":
 			value = article.Source
 		case "link":

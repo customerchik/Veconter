@@ -173,8 +173,8 @@ func parseDate(dateStr string) (time.Time, error) {
 func outputText(articles []news.Article) {
 	for i, article := range articles {
 		fmt.Printf("[%d] %s\n", i+1, article.Title)
-		if article.Excerpt != "" {
-			fmt.Printf("    %s\n", truncate(article.Excerpt, 200))
+		if article.Description != "" {
+			fmt.Printf("    %s\n", truncate(article.Description, 200))
 		}
 		if article.Image != "" {
 			fmt.Printf("    Image: %s\n", article.Image)
@@ -183,7 +183,7 @@ func outputText(articles []news.Article) {
 		if !article.PublishedAt.IsZero() {
 			fmt.Printf("    Published: %s\n", article.PublishedAt.Format("2006-01-02 15:04:05"))
 		}
-		fmt.Printf("	Excerpt: %s\n", article.Excerpt)
+		fmt.Printf("	Description: %s\n", article.Description)
 		fmt.Printf("	Image: %s\n", article.Image)
 		fmt.Println()
 	}
