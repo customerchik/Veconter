@@ -10,12 +10,12 @@
 
 ### 1. **Scout** - Поисковый сервис
 - **Расположение:** `Scout/`
-- **Назначение:** Сервис для поиска и aggregации новостей из различных источников
+- **Назначение:** Сервис для поиска и агрегации новостей из различных источников
 - **Функциональность:**
   - Поддержка RSS-лент и JSON API
   - Конфигурация источников через `sites.json`
   - Парсинг дат и фильтрация по диапазону
-  - Извлечение превью (заголовок, изображение) из статей
+  - Извлечение превью (описание, изображение) из статей
 - **Технологии:**
   - Go 1.27.4
   - `github.com/mmcdole/gofeed/v2` - для работы с RSS
@@ -26,33 +26,81 @@
 - **Расположение:** `Main/`
 - **Назначение:** Пользовательский веб-интерфейс для чтения новостей
 - **Функциональность:**
-  - Главная страница с лентой новостей
-  - Поиск новостей по ключевым словам
+  - Главная страница с лентой новостей из PostgreSQL
+  - Нечёткий поиск по заголовку и описанию (ILIKE с `%`-маскированием)
   - Бесконечная прокрутка (infinite scroll)
   - Адаптивный дизайн (desktop, tablet, mobile)
   - Карточки новостей с изображениями
 - **Технологии:**
-  - Go (стандартная библиотека `net/http`)
+  - Go 1.24 (стандартная библиотека `net/http`)
+  - `github.com/lib/pq` - PostgreSQL драйвер
   - HTML templates (`html/template`)
   - JavaScript (vanilla JS, Intersection Observer API)
   - CSS (адаптивная сетка, цветовая схема по кругу Иттена)
 
-### 3. **test** - Тестовая программа
+### 3. **DB** - База данных
+- **Расположение:** `DB/`
+- **Назначение:** Схема PostgreSQL для хранения новостей
+- **Технологии:**
+  - PostgreSQL с расширением `pgvector` (для будущего векторного поиска)
+  - Таблица `news` с полями: `id`, `title`, `source`, `link`, `published_at`, `description`, `picture_link`, `embedding vector(768)`
+
+### 4. **test** - Тестовая программа
 - **Расположение:** `test/`
 - **Назначение:** Тестирование функциональности
 
 ## Модель данных
 
-### Article (Статья)
+### Article (Статья) — `Main/internal/models/article.go`
+
 ```go
 type Article struct {
-    Title       string    `json:"title"`         // Название статьи
-    Excerpt     string    `json:"excerpt"`       // Краткое описание
-    Image       string    `json:"image"`         // Основная картинка статьи
-    Link        string    `json:"link"`          // Ссылка на оригинальную статью
-    Source      string    `json:"source"`        // Источник (Lenta.ru, Habr, BBC и т.д.)
-    PublishedAt time.Time `json:"published_at"`  // Дата публикации
+    ID          int       `json:"id"`           // Идентификатор статьи в БД
+    Title       string    `json:"title"`        // Название статьи
+    Description string    `json:"description"`  // Краткое описание
+    PictureLink string    `json:"picture_link"` // Основная картинка статьи
+    Link        string    `json:"link"`         // Ссылка на оригинальную статью
+    Source      string    `json:"source"`       // Источник (Lenta.ru, Habr, BBC и т.д.)
+    PublishedAt time.Time `json:"published_at"` // Дата публикации (для JSON/БД)
+    Published   string    `json:"published"`    // Дата в человекочитаемом формате (для шаблонов)
 }
+```
+
+### Article (Scout) — `Scout/internal/news/article.go`
+
+```go
+type Article struct {
+    Title       string    `json:"title"`
+    Description string    `json:"description"`
+    Image       string    `json:"image"`
+    Link        string    `json:"link"`
+    Source      string    `json:"source"`
+    PublishedAt time.Time `json:"published_at"`
+}
+```
+
+### ArticlePreview (Scout) — `Scout/internal/preview/preview.go`
+
+```go
+type ArticlePreview struct {
+    Description string
+    Image       string
+}
+```
+
+### Схема БД — `DB/init.sql`
+
+```sql
+CREATE TABLE news (
+    id serial PRIMARY KEY,
+    title text NOT NULL,
+    source text,
+    link text NOT NULL,
+    published_at timestamp,
+    description text,
+    picture_link text,
+    embedding vector(768)  -- pgvector, для будущего семантического поиска
+);
 ```
 
 ## Источники новостей
@@ -68,6 +116,12 @@ type Article struct {
 - RIA Novosti
 - TASS
 - iXBT
+
+Каждый источник конфигурируется через `sites.json` и поддерживает:
+- `url` или `url_template` (с `{query}` подстановкой)
+- `mappings` — маппинг полей RSS/API на канонические
+- `date` — формат и поле для парсинга даты
+- `filters` — `search_fields` (по умолчанию: `title`, `description`) и `date_range`
 
 ## Дизайн и UX
 
@@ -88,66 +142,150 @@ type Article struct {
 - Первая загрузка: 9 карточек (3×3)
 - При прокрутке вниз подгружаются следующие 9 карточек
 - Используется Intersection Observer API
-- API endpoint: `/api/articles?page=2&limit=9`
-
-## Планы развития
-
-### Краткосрочные
-1. Интеграция Main с Scout для получения реальных новостей
-2. Добавление фильтрации по датам
-3. Улучшение поиска (полнотекстовый поиск)
-4. Добавление категорий/тегов
-
-### Долгосрочные
-1. Использование Kafka для асинхронного обмена данными
-2. Векторный поиск по архиву новостей
-3. Группировка новостей в сюжеты/таймлайны
-4. Сравнение углов подачи между СМИ
-5. Детерминированный дайджест
-6. Экспорт в RSS/JSON-фиды
+- API endpoint: `/api/articles?page=2&limit=9&q=запрос`
 
 ## Технические детали
 
 ### Запуск Main (веб-сервис)
+
+Перед запуском убедитесь, что PostgreSQL запущен и база данных `veconter` создана:
+
 ```bash
+# Установка зависимостей
 cd Main
+go mod tidy
+
+# Запуск (порт по умолчанию :443)
 go run cmd/web/main.go
+
+# Или с указанием адреса
+go run cmd/web/main.go -addr :8080
 ```
-Сервер будет доступен на `http://localhost:8080`
+
+Переменные окружения для подключения к БД:
+
+| Переменная    | По умолчанию | Описание           |
+|---------------|-------------|---------------------|
+| `DB_HOST`     | `localhost` | Хост PostgreSQL     |
+| `DB_PORT`     | `5432`      | Порт PostgreSQL     |
+| `DB_USER`     | `postgres`  | Пользователь        |
+| `DB_PASSWORD` | (пусто)     | Пароль              |
+| `DB_NAME`     | `veconter`  | Имя базы данных     |
 
 ### Запуск Scout (поисковый сервис)
+
 ```bash
 cd Scout
+
+# Поиск в текстовом формате
+go run cmd/scout/main.go --topic "искусственный интеллект" --format text
+
+# Поиск в JSON формате
 go run cmd/scout/main.go --topic "искусственный интеллект" --format json
+
+# Указать лимит статей на источник
+go run cmd/scout/main.go --topic "новости" --limit 10 --format text
+```
+
+### Инициализация БД
+
+```bash
+# Подключение к PostgreSQL
+psql -U postgres -d veconter -f DB/init.sql
 ```
 
 ## Структура проекта
 
 ```
 Veconter/
-├── Scout/                 # Поисковый сервис
-│   ├── cmd/scout/        # Точка входа
-│   ├── internal/         # Внутренние пакеты
-│   │   ├── config/      # Конфигурация
-│   │   ├── news/        # Работа с новостями
-│   │   └── preview/     # Извлечение превью
-│   ├── sites.json        # Конфигурация источников
+├── DB/                      # База данных
+│   └── init.sql            # Схема БД (PostgreSQL + pgvector)
+├── Scout/                   # Поисковый сервис
+│   ├── cmd/scout/          # Точка входа
+│   ├── internal/           # Внутренние пакеты
+│   │   ├── config/        # Конфигурация (SiteConfig, FilterConfig)
+│   │   ├── news/          # Работа с новостями (Article, Filter, Fetcher)
+│   │   └── preview/       # Извлечение превью (Description, Image)
+│   ├── sites.json          # Конфигурация источников
 │   └── go.mod
-├── Main/                  # Веб-интерфейс
-│   ├── cmd/web/          # Точка входа
-│   ├── internal/         # Внутренние пакеты
-│   │   ├── handlers/    # HTTP обработчики
-│   │   ├── models/      # Модели данных
-│   │   └── services/    # Бизнес-логика
-│   ├── templates/        # HTML шаблоны
-│   ├── static/           # Статические файлы
-│   │   ├── css/         # Стили
-│   │   └── js/          # JavaScript
+├── Main/                    # Веб-интерфейс
+│   ├── cmd/web/            # Точка входа
+│   ├── internal/           # Внутренние пакеты
+│   │   ├── db/            # Подключение к БД (config, repository)
+│   │   ├── handlers/      # HTTP обработчики (home, search, API)
+│   │   ├── models/        # Модели данных (Article)
+│   │   └── services/      # Бизнес-логика (NewsService)
+│   ├── templates/          # HTML шаблоны (layout, index, search)
+│   ├── static/             # Статические файлы
+│   │   ├── css/           # Стили
+│   │   └── js/            # JavaScript (infinite scroll)
 │   └── go.mod
-├── test/                  # Тестовая программа
-├── docs/                  # Документация
+├── test/                    # Тестовая программа
+├── docs/                    # Документация
 └── README.md
 ```
+
+## API
+
+### GET `/`
+Главная страница с лентой новостей (HTML).
+
+### GET `/search?q=запрос`
+Страница результатов поиска (HTML).
+
+### GET `/api/articles?page=1&limit=9&q=запрос`
+JSON API для бесконечной прокрутки.
+
+**Ответ:**
+```json
+{
+  "articles": [
+    {
+      "id": 1,
+      "title": "Название",
+      "description": "Описание",
+      "picture_link": "https://...",
+      "link": "https://...",
+      "source": "Lenta.ru",
+      "published_at": "2026-12-23T10:00:00Z",
+      "published": "23 декабря 2026, 10:00"
+    }
+  ],
+  "page": 1,
+  "total": 100,
+  "hasMore": true
+}
+```
+
+## Поиск
+
+### Scout (поиск по источникам)
+Поиск выполняется через фильтры, настроенные в `sites.json` для каждого источника.
+Поддерживаются поля: `title`, `description`, `source`, `link`.
+По умолчанию ищется в `title` и `description`.
+
+### Main (нечёткий поиск по БД)
+Используется `ILIKE` с `%`-маскированием пробелов для нечёткого совпадения:
+- Запрос `"голанг release"` → паттерн `%голанг%release%`
+- Поиск выполняется по полям `title` и `description`
+- Регистронезависимый (ILIKE)
+
+## Планы развития
+
+### Краткосрочные
+1. ~~Интеграция Main с Scout для получения реальных новостей~~ ✅
+2. ~~Добавление фильтрации по датам~~ ✅ (в Scout)
+3. ~~Улучшение поиска (нечёткий ILIKE-поиск)~~ ✅
+4. Добавление категорий/тегов
+5. Добавление фильтрации по датам в Main
+
+### Долгосрочные
+1. Использование Kafka для асинхронного обмена данными
+2. Векторный поиск по архиву новостей (`pgvector` уже подключён в `DB/init.sql`)
+3. Группировка новостей в сюжеты/таймлайны
+4. Сравнение углов подачи между СМИ
+5. Детерминированный дайджест
+6. Экспорт в RSS/JSON-фиды
 
 ## Заметки разработчика
 
@@ -155,11 +293,13 @@ Veconter/
 - При разработке пакета `preview` в Scout возникла проблема: после переноса кода в пакет программа всегда возвращала пустую структуру
 - Причина: изменение внутренней части функций при переносе
 - Решение: добавление вывода переменных в консоль для отладки
+- При переименовании `Excerpt` → `Description` в Scout затронуты 6 файлов: `article.go`, `filter.go`, `fetcher.go`, `preview.go`, `sites.json`, а также тесты
+- В Main переименование затронуло модель, сервис, репозиторий, шаблоны и JS
 
 ### Будущие улучшения
 - Рассмотреть использование Kafka для асинхронного обмена данными между сервисами
 - Добавить мониторинг сервиса
-- Реализовать векторный поиск для нахождения похожих новостей
+- Реализовать векторный поиск для нахождения похожих новостей (поле `embedding vector(768)` уже в схеме БД)
 
 ## Контакты и документация
 
@@ -169,5 +309,5 @@ Veconter/
 
 ---
 
-**Последнее обновление:** 23 декабря 2026
-**Версия документа:** 1.0
+**Последнее обновление:** 24 декабря 2026
+**Версия документа:** 2.0
