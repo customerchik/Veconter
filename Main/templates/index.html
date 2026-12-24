@@ -8,7 +8,6 @@
 <section class="news-section" aria-label="Лента новостей">
 	<div class="section-heading">
 		<h2>Последние новости</h2>
-		<span class="counter">Показаны первые карточки, ниже подгрузятся следующие</span>
 	</div>
 
 	<div class="news-grid" data-news-grid>
@@ -24,7 +23,7 @@
 		Загружаем новые новости...
 	</div>
 
-	<p class="end-message" data-end-message hidden>Вы посмотрели все доступные заглушки.</p>
+	<p class="end-message" data-end-message hidden>Вы посмотрели все новости.</p>
 </section>
 
 <script id="news-config" type="application/json">
@@ -42,7 +41,7 @@
 <article class="article-card">
 	<a class="card-link" href="{{.Link}}" target="_blank" rel="noopener noreferrer">
 		<div class="card-image">
-			<img src="{{.Image}}" alt="{{.Title}}" loading="lazy">
+			<img src="{{.PictureLink}}" alt="{{.Title}}" loading="lazy">
 		</div>
 		<div class="card-body">
 			<div class="card-meta">
@@ -50,8 +49,7 @@
 				<time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published}}</time>
 			</div>
 			<h3>{{.Title}}</h3>
-			<p>{{.Excerpt}}</p>
-			<span class="read-button">Читать</span>
+			<p>{{.Description}}</p>
 		</div>
 	</a>
 </article>

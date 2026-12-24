@@ -3,7 +3,7 @@
 	<p class="eyebrow">Поиск</p>
 	<h1>{{if .Query}}Результаты по запросу: {{.Query}}{{else}}Все новости{{end}}</h1>
 	{{if .EmptySearch}}
-		<p class="empty-message">По этому запросу пока нет заглушек. Попробуйте другое слово, например: космос, экономика или Habr.</p>
+		<p class="empty-message">По этому запросу пока нет новостей. Попробуйте другое слово, например: космос, экономика или Habr.</p>
 	{{end}}
 </section>
 
@@ -39,7 +39,7 @@
 <article class="article-card">
 	<a class="card-link" href="{{.Link}}" target="_blank" rel="noopener noreferrer">
 		<div class="card-image">
-			<img src="{{.Image}}" alt="{{.Title}}" loading="lazy">
+			<img src="{{.PictureLink}}" alt="{{.Title}}" loading="lazy">
 		</div>
 		<div class="card-body">
 			<div class="card-meta">
@@ -47,8 +47,7 @@
 				<time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published}}</time>
 			</div>
 			<h3>{{.Title}}</h3>
-			<p>{{.Excerpt}}</p>
-			<span class="read-button">Читать</span>
+			<p>{{.Description}}</p>
 		</div>
 	</a>
 </article>

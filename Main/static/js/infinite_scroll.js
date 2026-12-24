@@ -39,7 +39,7 @@
 		imageBlock.className = 'card-image';
 
 		const image = document.createElement('img');
-		image.src = article.image;
+		image.src = article.picture_link;
 		image.alt = article.title;
 		image.loading = 'lazy';
 		imageBlock.appendChild(image);
@@ -64,8 +64,8 @@
 		const title = document.createElement('h3');
 		title.textContent = article.title;
 
-		const excerpt = document.createElement('p');
-		excerpt.textContent = article.excerpt;
+		const description = document.createElement('p');
+		description.textContent = article.description;
 
 		const button = document.createElement('span');
 		button.className = 'read-button';
@@ -73,7 +73,7 @@
 
 		body.appendChild(meta);
 		body.appendChild(title);
-		body.appendChild(excerpt);
+		body.appendChild(description);
 		body.appendChild(button);
 
 		link.appendChild(imageBlock);

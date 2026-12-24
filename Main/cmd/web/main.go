@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"veconter/main/internal/db"
 	"veconter/main/internal/handlers"
 	"veconter/main/internal/services"
 )
@@ -25,7 +26,16 @@ func main() {
 	flag.StringVar(&templatesDir, "templates", "templates", "Path to HTML templates directory")
 	flag.Parse()
 
-	newsService := services.NewNewsService()
+	// Инициализация подключения к БД.
+	dbConfig := db.LoadConfig()
+	database, err := db.NewPostgresDB(dbConfig)
+	if err != nil {
+		log.Fatalf("failed to connect to database: %v", err)
+	}
+	defer database.Close()
+
+	repo := db.NewRepository(database)
+	newsService := services.NewNewsService(repo)
 	handler, err := handlers.NewHandler(templatesDir, newsService)
 	if err != nil {
 		log.Fatalf("failed to initialize handlers: %v", err)
