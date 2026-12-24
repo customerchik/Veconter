@@ -9,5 +9,5 @@ CREATE TABLE news (
     published_at timestamp,
     description text,
     picture_link text,
-    embedding vector(768),
+    embedding vector(768)
 );
