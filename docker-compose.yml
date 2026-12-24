@@ -13,13 +13,6 @@ services:
       - postgres_data:/var/lib/postgresql
       - ./DB/init:/docker-entrypoint-initdb.d
 
-  rdb:
-    image: redis:8
-    container_name: rdb
-    restart: unless-stopped
-    volumes:
-      - redis_data:/data
-
   main:
     build: ./Main
     container_name: main
