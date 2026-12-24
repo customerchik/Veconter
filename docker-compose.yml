@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    container_name: db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123
+      POSTGRES_DB: veconter
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d
+
+  rdb:
+    image: redis:8
+    container_name: rdb
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+  main:
+    build: ./Main
+    container_name: main
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    depends_on:
+      - db
+      - rdb
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 123
+      DB_NAME: veconter
+
+volumes:
+  postgres_data:
+  redis_data:
