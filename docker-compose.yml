@@ -21,12 +21,27 @@ services:
       - "443:443"
     depends_on:
       - db
+      - embeddings
     environment:
       DB_HOST: db
       DB_PORT: 5432
       DB_USER: postgres
       DB_PASSWORD: 123
       DB_NAME: veconter
+      EMBEDDING_URL: http://embeddings:80
+
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
+    container_name: embeddings
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      - HUGGINGFACE_HUB_CACHE=/data
+    volumes:
+      - hf_cache:/data
+    command: --model-id sentence-transformers/paraphrase-multilingual-mpnet-base-v2 --port 80
 
 volumes:
   postgres_data:
+  hf_cache:
