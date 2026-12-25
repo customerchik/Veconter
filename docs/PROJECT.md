@@ -38,14 +38,28 @@
   - JavaScript (vanilla JS, Intersection Observer API)
   - CSS (адаптивная сетка, цветовая схема по кругу Иттена)
 
-### 3. **DB** - База данных
+### 3. **Embeddings** - Сервис эмбеддингов
+- **Расположение:** Docker-сервис в `docker-compose.yml`
+- **Назначение:** Генерация 768-мерных векторных представлений текстов для семантического поиска
+- **Функциональность:**
+  - HTTP API для получения эмбеддингов из текста
+  - Поддержка батчевой обработки (несколько текстов за запрос)
+  - Multilingual модель (поддержка русского и других языков)
+- **Технологии:**
+  - Hugging Face Text Embeddings Inference (TEI)
+  - Модель: `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` (768 мер)
+  - Docker image: `ghcr.io/huggingface/text-embeddings-inference:cpu-latest`
+  - Порт: 8081 (внешний), 80 (внутренний)
+- **Интеграция:** Пакет `Main/internal/embedding` предоставляет Go-клиент для работы с сервисом
+
+### 4. **DB** - База данных
 - **Расположение:** `DB/`
 - **Назначение:** Схема PostgreSQL для хранения новостей
 - **Технологии:**
   - PostgreSQL с расширением `pgvector` (для будущего векторного поиска)
   - Таблица `news` с полями: `id`, `title`, `source`, `link`, `published_at`, `description`, `picture_link`, `embedding vector(768)`
 
-### 4. **test** - Тестовая программа
+### 5. **test** - Тестовая программа
 - **Расположение:** `test/`
 - **Назначение:** Тестирование функциональности
 
@@ -102,6 +116,26 @@ CREATE TABLE news (
     embedding vector(768)  -- pgvector, для будущего семантического поиска
 );
 ```
+
+### Embedding Client — `Main/internal/embedding/embedding.go`
+
+```go
+package embedding
+
+const Dimensions = 768
+
+type Client struct {
+    baseURL    string
+    httpClient *http.Client
+}
+
+func NewClient(baseURL string) *Client
+func (c *Client) Embed(ctx context.Context, texts []string) ([][]float32, error)
+func (c *Client) EmbedSingle(ctx context.Context, text string) ([]float32, error)
+```
+
+Пакет предоставляет HTTP-клиент для сервиса Text Embeddings Inference (TEI). 
+Возвращает 768-мерные нормализованные векторы, совместимые с колонкой `embedding vector(768)` в PostgreSQL.
 
 ## Источники новостей
 
@@ -214,12 +248,14 @@ Veconter/
 │   │   ├── db/            # Подключение к БД (config, repository)
 │   │   ├── handlers/      # HTTP обработчики (home, search, API)
 │   │   ├── models/        # Модели данных (Article)
-│   │   └── services/      # Бизнес-логика (NewsService)
+│   │   ├── services/      # Бизнес-логика (NewsService)
+│   │   └── embedding/     # Клиент для сервиса эмбеддингов (TEI)
 │   ├── templates/          # HTML шаблоны (layout, index, search)
 │   ├── static/             # Статические файлы
 │   │   ├── css/           # Стили
 │   │   └── js/            # JavaScript (infinite scroll)
 │   └── go.mod
+├── docker-compose.yml       # Оркестрация сервисов (DB, Main, Embeddings)
 ├── test/                    # Тестовая программа
 ├── docs/                    # Документация
 └── README.md
