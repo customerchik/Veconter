@@ -213,6 +213,19 @@ func TestBuildRequestURL_Template(t *testing.T) {
 	}
 }
 
+func TestBuildRequestURL_Template_EmptyQuery(t *testing.T) {
+	site := SiteConfig{
+		Name:        "Test",
+		Type:        "rss",
+		URLTemplate: "https://habr.com/ru/rss/search/?q={query}",
+	}
+	url := site.BuildRequestURL("")
+	expected := "https://habr.com/ru/rss/search/?q="
+	if url != expected {
+		t.Errorf("expected URL with empty query (%q), got %q", expected, url)
+	}
+}
+
 func TestBuildRequestURL_Static(t *testing.T) {
 	site := SiteConfig{
 		Name:        "Test",

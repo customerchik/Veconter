@@ -120,6 +120,8 @@ func (s *SiteConfig) validate() error {
 // BuildRequestURL constructs the final URL for a site, substituting {query} if present.
 func (s *SiteConfig) BuildRequestURL(query string) string {
 	if s.URLTemplate != "" {
+		// If query is empty and template contains {query}, replace with empty string.
+		// This will result in URLs like "?q=" which most APIs handle gracefully.
 		return strings.ReplaceAll(s.URLTemplate, "{query}", query)
 	}
 	return s.URL

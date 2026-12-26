@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -24,7 +25,7 @@ func main() {
 		siteNames  string
 	)
 
-	flag.StringVar(&topic, "topic", "", "Search topic/keyword (required)")
+	flag.StringVar(&topic, "topic", "", "Search topic/keyword (optional, if not provided returns all articles)")
 	flag.StringVar(&fromStr, "from", "", "Start date (YYYY-MM-DD), default: 7 days ago")
 	flag.StringVar(&toStr, "to", "", "End date (YYYY-MM-DD), default: now")
 	flag.StringVar(&configPath, "config", "sites.json", "Path to JSON config file")
@@ -32,11 +33,8 @@ func main() {
 	flag.StringVar(&siteNames, "sites", "", "Comma-separated list of site names to query (default: all)")
 	flag.Parse()
 
-	if topic == "" {
-		fmt.Fprintln(os.Stderr, "Error: --topic is required")
-		flag.Usage()
-		os.Exit(1)
-	}
+	// If topic is empty, fetch all articles from all sources without filtering by keyword.
+	// If topic is provided, filter articles by keyword in title and description.
 
 	// Parse date range with defaults.
 	now := time.Now()
@@ -169,24 +167,38 @@ func parseDate(dateStr string) (time.Time, error) {
 	return t, nil
 }
 
-// outputText prints articles in human-readable text format.
-func outputText(articles []news.Article) {
+// outputText writes articles in human-readable text format to output.txrt.
+func outputText(articles []news.Article) error {
+	file, err := os.Create("output.txrt")
+	if err != nil {
+		return fmt.Errorf("create output file: %w", err)
+	}
+	defer file.Close()
+
+	w := bufio.NewWriter(file)
+
 	for i, article := range articles {
-		fmt.Printf("[%d] %s\n", i+1, article.Title)
+		fmt.Fprintf(w, "[%d] %s\n", i+1, article.Title)
 		if article.Description != "" {
-			fmt.Printf("    %s\n", truncate(article.Description, 200))
+			fmt.Fprintf(w, "    %s\n", truncate(article.Description, 200))
 		}
 		if article.Image != "" {
-			fmt.Printf("    Image: %s\n", article.Image)
+			fmt.Fprintf(w, "    Image: %s\n", article.Image)
 		}
-		fmt.Printf("    Source: %s | Link: %s\n", article.Source, article.Link)
+		fmt.Fprintf(w, "    Source: %s | Link: %s\n", article.Source, article.Link)
 		if !article.PublishedAt.IsZero() {
-			fmt.Printf("    Published: %s\n", article.PublishedAt.Format("2006-01-02 15:04:05"))
+			fmt.Fprintf(w, "    Published: %s\n", article.PublishedAt.Format("2006-01-02 15:04:05"))
 		}
-		fmt.Printf("	Description: %s\n", article.Description)
-		fmt.Printf("	Image: %s\n", article.Image)
-		fmt.Println()
+		fmt.Fprintf(w, "\tDescription: %s\n", article.Description)
+		fmt.Fprintf(w, "\tImage: %s\n", article.Image)
+		fmt.Fprintln(w)
 	}
+
+	if err := w.Flush(); err != nil {
+		return fmt.Errorf("flush output file: %w", err)
+	}
+
+	return nil
 }
 
 // exitWithError prints an error to stderr and exits with status 1.
